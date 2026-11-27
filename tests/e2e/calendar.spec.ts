@@ -168,6 +168,7 @@ test('settings register a masked key, and reviewed voice edits persist', async (
   await expect(page.getByLabel('시작', { exact: true })).toHaveValue('16:00');
   await expect(page.getByLabel('종료', { exact: true })).toHaveValue('17:00');
   await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.locator('.selected-event-banner')).toContainText('16:00 – 17:00');
   await page.reload();
   await page.locator('.event-chip').filter({ hasText: '회의' }).click();
   await expect(page.locator('.selected-event-banner')).toContainText('16:00 – 17:00');
