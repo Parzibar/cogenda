@@ -3,23 +3,35 @@ import { X } from 'lucide-react';
 import { Modal } from './Modal';
 import { localRequest } from '../localService';
 
-type KeyStatus = { configured: boolean; session: boolean };
+type KeyStatus = { configured: boolean; session: boolean; verified?: boolean };
 
-export function Settings({ enabled, onEnabled, onClose }: { enabled: boolean; onEnabled: (value: boolean) => void; onClose: () => void }) {
+export function Settings({ enabled, onEnabled, onClose, onStatus }: { enabled: boolean; onEnabled: (value: boolean) => void; onClose: () => void; onStatus: (value: 'registered' | 'missing' | 'offline') => void }) {
   const [key, setKey] = useState('');
   const [status, setStatus] = useState<KeyStatus>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void localRequest<KeyStatus>('settings').then(setStatus).catch(error => setMessage(error.message)); }, []);
+  const [connection, setConnection] = useState<'ok' | 'failed'>();
+  useEffect(() => {
+    let active = true;
+    void localRequest<KeyStatus>('settings').then(result => {
+      if (!active) return;
+      setStatus(result);
+      onStatus(result.configured ? 'registered' : 'missing');
+    }).catch(error => { if (active) { setMessage(error.message); onStatus('offline'); } });
+    return () => { active = false; };
+  }, [onStatus]);
 
-  async function saveKey(value: string) {
+  async function saveKey(value?: string) {
     setBusy(true);
     setMessage('');
     try {
-      setStatus(await localRequest<KeyStatus>('settings', { key: value }));
+      const result = await localRequest<KeyStatus>('settings', value === undefined ? { check: true } : { key: value });
+      setStatus(result);
+      onStatus(result.configured ? 'registered' : 'missing');
+      setConnection(result.verified ? 'ok' : undefined);
       setKey('');
-      setMessage(value ? '이번 실행에 사용할 API 키를 등록했습니다.' : '등록한 API 키를 지웠습니다.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : '키를 등록하지 못했습니다.'); }
+      setMessage(value === '' ? '등록한 API 키를 지웠습니다.' : value ? 'OpenAI 연결을 확인하고 키를 등록했습니다.' : 'OpenAI 연결이 정상입니다.');
+    } catch (error) { setConnection('failed'); setMessage(error instanceof Error ? error.message : 'OpenAI 연결을 확인하지 못했습니다.'); }
     finally { setBusy(false); }
   }
 
@@ -29,12 +41,18 @@ export function Settings({ enabled, onEnabled, onClose }: { enabled: boolean; on
     <header className="modal-header"><h2 id="settings-title">설정</h2><button type="button" className="icon-button" aria-label="설정 닫기" onClick={onClose}><X size={19} /></button></header>
     <label className="check-field"><input type="checkbox" checked={enabled} onChange={event => onEnabled(event.target.checked)} />외부 AI 사용</label>
     <p>외부 AI를 켜면 명령과 일정·자료의 이름, 설명, 태그가 OpenAI로 전송될 수 있습니다.</p>
-    <label className="form-field">OpenAI API 키<input type="password" value={key} maxLength={303} onChange={event => setKey(event.target.value)} autoComplete="off" spellCheck={false} placeholder="sk-…" /></label>
+    <label className="form-field">OpenAI API 키<input type="password" value={key} maxLength={512} onChange={event => setKey(event.target.value)} autoComplete="off" spellCheck={false} placeholder="sk-…" /></label>
     <p>화면에서 등록한 키는 로컬 서비스가 실행되는 동안만 사용합니다.</p>
-    {status && <p>{status.configured ? (status.session ? '이번 실행에 등록한 키가 있습니다.' : '서버 환경변수의 키를 사용합니다.') : '등록된 키가 없습니다.'}</p>}
+    <p className="key-status" aria-live="polite">
+      <strong>{status?.configured ? 'API 키 등록됨' : status ? 'API 키 미등록' : message ? '등록 상태를 확인할 수 없음' : '등록 상태 확인 중'}</strong>
+      {status?.configured && <span>{status.session ? '이번 실행에 등록한 키가 있습니다.' : '서버 환경변수의 키를 사용합니다.'}</span>}
+      {connection && <span>{connection === 'ok' ? '연결 정상' : '연결 확인 실패'}</span>}
+    </p>
+    <p>키 등록과 연결 확인은 OpenAI에 짧은 테스트 요청을 한 번 보냅니다.</p>
     {message && <p role="status">{message}</p>}
     <footer className="modal-actions">
       {status?.session && <button type="button" className="secondary-button" disabled={busy} onClick={() => void saveKey('')}>등록 키 지우기</button>}
+      {status?.configured && <button type="button" className="secondary-button" disabled={busy} onClick={() => void saveKey()}>연결 확인</button>}
       <button type="submit" className="primary-button" disabled={busy || !key.trim()}>키 등록</button>
     </footer>
   </form></Modal>;

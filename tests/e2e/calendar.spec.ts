@@ -116,9 +116,15 @@ test('keyboard can create an event and speech input only fills the command field
 
 test('settings register a masked key, and reviewed voice edits persist', async ({ page }) => {
   const date = await page.evaluate(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()));
+  let configured = false;
   await page.route('**/api/settings', async route => {
-    const { key } = route.request().postDataJSON();
-    await route.fulfill({ json: { configured: Boolean(key), session: Boolean(key) } });
+    const { key, check } = route.request().postDataJSON();
+    if (key === 'sk-invalid-example') {
+      await route.fulfill({ status: 502, json: { error: 'OpenAI가 API 키를 인증하지 못했습니다.' } });
+      return;
+    }
+    if (key !== undefined) configured = Boolean(key);
+    await route.fulfill({ json: { configured, session: configured, verified: Boolean(key || check) } });
   });
   await page.route('**/api/recommendations', route => route.fulfill({ json: [] }));
   await page.route('**/api/command', async route => {
@@ -141,13 +147,20 @@ test('settings register a masked key, and reviewed voice edits persist', async (
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await page.getByRole('button', { name: '설정', exact: true }).click();
   const keyInput = page.getByLabel('OpenAI API 키');
+  await expect(page.getByText('API 키 미등록', { exact: true })).toBeVisible();
   await expect(keyInput).toHaveAttribute('type', 'password');
+  await keyInput.fill('sk-invalid-example');
+  await page.getByRole('button', { name: '키 등록' }).click();
+  await expect(page.getByText('OpenAI가 API 키를 인증하지 못했습니다.')).toBeVisible();
+  await expect(page.getByText('API 키 미등록', { exact: true })).toBeVisible();
   await keyInput.fill('sk-test-only-example');
   await page.getByRole('button', { name: '키 등록' }).click();
   await expect(page.getByText('이번 실행에 등록한 키가 있습니다.')).toBeVisible();
+  await expect(page.getByText('연결 정상', { exact: true })).toBeVisible();
   await expect(keyInput).toBeEmpty();
   await page.getByRole('checkbox', { name: '외부 AI 사용' }).check();
   await page.getByRole('button', { name: '설정 닫기' }).click();
+  await expect(page.locator('.settings-button')).toContainText('키 등록됨');
   await page.getByRole('button', { name: '음성으로 입력' }).click();
   await expect(page.getByLabel('AI 일정 명령')).toHaveValue('오늘 회의를 오후 4시로 변경해 줘');
   await expect(page.locator('.selected-event-banner')).toContainText('09:00 – 10:00');

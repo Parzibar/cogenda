@@ -42,3 +42,5 @@ dialog.modal-backdrop:not([open]){display:none}
 .command-header{gap:8px}
 .command-bar{min-width:0}
 .settings-button{border-color:var(--line);width:40px;height:40px}
+.settings-button:has(span){display:flex;width:auto;gap:5px;padding:0 7px;font-size:11px;white-space:nowrap}
+.key-status{display:grid;gap:4px;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--pale)}

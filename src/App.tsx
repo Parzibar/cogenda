@@ -42,6 +42,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [listening, setListening] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [keyStatus, setKeyStatus] = useState<'registered' | 'missing' | 'offline'>();
   const [aiEnabled, setAiEnabled] = useState(() => { try { return localStorage.getItem('moa.ai') === 'on'; } catch { return false; } });
   const recommendationJobs = useRef(new Map<string, symbol>());
 
@@ -52,6 +53,11 @@ export default function App() {
     setEvents(nextEvents); setResources(nextResources); setRecommendations(nextRecommendations);
   };
   useEffect(() => { void load().catch(() => setMessage('브라우저에서 저장된 데이터를 열 수 없습니다.')); }, []);
+  useEffect(() => {
+    if (aiEnabled) void localRequest<{ configured: boolean }>('settings')
+      .then(result => setKeyStatus(result.configured ? 'registered' : 'missing'))
+      .catch(() => setKeyStatus('offline'));
+  }, [aiEnabled]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -192,10 +198,11 @@ export default function App() {
     try {
       const result = await askAssistant(commandText, new Date(), aiEnabled);
       setCommandText('');
-      if (result.command.action === 'UNSUPPORTED') { setMessage('키 없이 이해할 수 없는 명령입니다. 일정 추가·검색·삭제 또는 직접 수정을 사용해 주세요.'); return; }
+      if (result.command.action === 'UNSUPPORTED') { setMessage(result.error || '이 명령은 해석하지 못했습니다. 직접 일정을 수정하거나 설정에서 외부 AI를 켜 주세요.'); return; }
       if (result.command.action === 'CREATE_EVENT' || result.command.action === 'SEARCH_EVENT' || result.command.action === 'ATTACH_RESOURCE') {
         await executeCommand(result.command);
       } else setPending({ command: result.command, source: result.source === 'ai' ? 'AI가 해석한 명령' : '로컬 명령 해석' });
+      if (result.error) setMessage(`${result.error} 기본 명령으로 처리했습니다.`);
     } finally { setBusy(false); }
   }
 
@@ -239,7 +246,7 @@ export default function App() {
           <button type="button" className="icon-button mic-button" aria-label={listening ? '음성 듣는 중' : '음성으로 입력'} disabled={listening} onClick={onVoice}>{listening ? <LoaderCircle className="spin" size={18} /> : <Mic size={18} />}</button>
           <button type="submit" aria-label="실행" className="primary-button command-submit" disabled={busy || !commandText.trim()}>{busy ? <LoaderCircle className="spin" size={17} /> : <Send size={16} />}<span>실행</span></button>
         </form>
-        <button type="button" className="icon-button settings-button" aria-label="설정" title="설정" onClick={() => setSettingsOpen(true)}><Settings2 size={19} /></button>
+        <button type="button" className="icon-button settings-button" aria-label="설정" title={keyStatus === 'registered' ? 'API 키 등록됨' : keyStatus === 'missing' ? 'API 키 미등록' : keyStatus === 'offline' ? 'AI 서버 연결 안 됨' : '설정'} onClick={() => setSettingsOpen(true)}><Settings2 size={19} />{keyStatus && <span aria-hidden="true">{keyStatus === 'registered' ? '키 등록됨' : keyStatus === 'missing' ? '키 미등록' : 'AI 서버 오프라인'}</span>}</button>
       </header>
 
       {pending && <div className="command-confirm" role="dialog" aria-label="AI 명령 확인"><div><strong>실행 전에 확인해 주세요</strong><p>{pending.command.action === 'DELETE_EVENT' ? `“${pending.command.target || ''}” 일정 삭제` : pending.command.action === 'UPDATE_EVENT' ? `“${pending.command.target || ''}” 일정 수정` : '일정 변경'} · {pending.source}</p></div><button className="primary-button small" onClick={async () => { const current = pending; setPending(null); await executeCommand(current.command); }}>확인</button><button className="icon-button" aria-label="취소" onClick={() => setPending(null)}><X size={17} /></button></div>}
@@ -313,7 +320,7 @@ export default function App() {
     <nav className="mobile-nav" aria-label="하단 메뉴"><button className={section === 'calendar' ? 'active' : ''} onClick={() => setSection('calendar')}><CalendarDays size={19} /><span>캘린더</span></button><button className={section === 'resources' ? 'active' : ''} onClick={() => setSection('resources')}><Folder size={19} /><span>자료실</span></button><button onClick={() => openNew()}><Plus size={20} /><span>일정 추가</span></button></nav>
     <button className="floating-add" aria-label="일정 추가" onClick={() => openNew()}><Plus size={24} /></button>
 
-    {settingsOpen && <Settings enabled={aiEnabled} onClose={() => setSettingsOpen(false)} onEnabled={enabled => { setAiEnabled(enabled); try { localStorage.setItem('moa.ai', enabled ? 'on' : 'off'); } catch { setMessage('브라우저가 AI 사용 설정 저장을 허용하지 않습니다.'); } recommendationJobs.current.clear(); if (enabled) for (const item of events) void refreshFor(item, true); }} />}
+    {settingsOpen && <Settings onStatus={setKeyStatus} enabled={aiEnabled} onClose={() => setSettingsOpen(false)} onEnabled={enabled => { setAiEnabled(enabled); try { localStorage.setItem('moa.ai', enabled ? 'on' : 'off'); } catch { setMessage('브라우저가 AI 사용 설정 저장을 허용하지 않습니다.'); } recommendationJobs.current.clear(); }} />}
     {eventDraft && <EventEditor key={eventDraft.id} event={eventDraft} resources={resources} onClose={() => setEventDraft(null)} onSave={saveEvent} />}
     {resourceOpen && <ResourceEditor resource={editingResource} type={resourceType} onType={setResourceType} onClose={closeResource} onSave={storeResource} />}
     {message && <div className="toast" role="status"><span>{message}</span>{undoEvent && message.startsWith('일정을 삭제') && <button onClick={async () => { const event = undoEvent; setUndoEvent(null); setMessage(''); await db.events.put(event); await refreshFor(event); await load(); }}>실행 취소</button>}<button className="toast-close" aria-label="알림 닫기" onClick={() => setMessage('')}><X size={15} /></button></div>}

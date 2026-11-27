@@ -1,4 +1,5 @@
 import type { EventItem, Resource } from './types';
+import { localRequest } from './localService';
 
 export type Command = {
   action: 'CREATE_EVENT' | 'UPDATE_EVENT' | 'DELETE_EVENT' | 'ATTACH_RESOURCE' | 'SEARCH_EVENT' | 'UNSUPPORTED';
@@ -11,18 +12,16 @@ export type Command = {
   resourceName?: string;
 };
 
-export async function askAssistant(text: string, now: Date, enabled: boolean): Promise<{ command: Command; source: 'ai' | 'local' }> {
-  if (!enabled) return { command: parseLocalCommand(text, now), source: 'local' };
-  try {
-    const response = await fetch('/api/command', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(12_000),
-      body: JSON.stringify({ text, now: now.toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-    });
-    if (response.ok) {
-      const data: unknown = await response.json();
-      if (isCommand(data)) return { command: data, source: 'ai' };
+export async function askAssistant(text: string, now: Date, enabled: boolean): Promise<{ command: Command; source: 'ai' | 'local'; error?: string }> {
+  if (enabled) {
+    try {
+      const data = await localRequest<unknown>('command', { text, now: now.toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      if (!isCommand(data)) throw new Error('AI가 올바른 일정 명령을 반환하지 않았습니다.');
+      return { command: data, source: 'ai' };
+    } catch (error) {
+      return { command: parseLocalCommand(text, now), source: 'local', error: error instanceof Error ? error.message : '외부 AI에 연결하지 못했습니다.' };
     }
-  } catch { /* Local commands keep core scheduling available without the optional AI service. */ }
+  }
   return { command: parseLocalCommand(text, now), source: 'local' };
 }
 
@@ -82,18 +81,16 @@ function localDate(date: Date) {
 }
 
 export async function askRecommendations(event: EventItem, resources: Resource[]) {
+  if (!resources.length) return [];
   try {
-    const response = await fetch('/api/recommendations', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(28_000),
-      body: JSON.stringify({ event: { id: event.id, title: event.title, description: event.description }, resources: resources.map(({ id, name, type, description, tags }) => ({ id, name, type, description, tags })) }),
+    const result = await localRequest<unknown>('recommendations', {
+      event: { id: event.id, title: event.title, description: event.description },
+      resources: resources.map(({ id, name, type, description, tags }) => ({ id, name, type, description, tags })),
     });
-    if (response.ok) {
-      const result: unknown = await response.json();
-      if (Array.isArray(result)) {
-        const allowed = new Set(resources.map(resource => resource.id));
-        return result.filter((item): item is { resourceId: string; reason: string } => !!item && typeof item.reason === 'string' && item.reason.trim().length > 0 && allowed.delete(item.resourceId)).slice(0, 5);
-      }
+    if (Array.isArray(result)) {
+      const allowed = new Set(resources.map(resource => resource.id));
+      return result.filter((item): item is { resourceId: string; reason: string } => !!item && typeof item.reason === 'string' && item.reason.trim().length > 0 && allowed.delete(item.resourceId)).slice(0, 5);
     }
-  } catch { /* Saved local recommendations remain available when AI is offline. */ }
+  } catch { /* Local recommendations are already saved. */ }
   return [];
 }
