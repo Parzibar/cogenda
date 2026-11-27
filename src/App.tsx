@@ -139,7 +139,7 @@ export default function App() {
   async function storeResource(resource: Resource) {
     await db.resources.put(resource);
     await load(); closeResource(); setSection('resources');
-    for (const event of events) void refreshFor(event);
+    for (const event of events) void refreshFor(event, false);
     setMessage('자료를 저장했습니다.');
   }
 
@@ -153,7 +153,7 @@ export default function App() {
       await db.recommendations.where('resourceId').equals(resource.id).delete();
     });
     await load(); setMessage('자료를 삭제했습니다.');
-    for (const event of await db.events.toArray()) void refreshFor(event);
+    for (const event of await db.events.toArray()) void refreshFor(event, false);
   }
 
   async function executeCommand(command: Command) {
@@ -202,7 +202,7 @@ export default function App() {
       if (result.command.action === 'CREATE_EVENT' || result.command.action === 'SEARCH_EVENT' || result.command.action === 'ATTACH_RESOURCE') {
         await executeCommand(result.command);
       } else setPending({ command: result.command, source: result.source === 'ai' ? 'AI가 해석한 명령' : '로컬 명령 해석' });
-      if (result.error) setMessage(`${result.error} 기본 명령으로 처리했습니다.`);
+      if (result.error) setMessage(current => `${result.error} ${current || '기본 일정 해석을 사용했습니다.'}`);
     } finally { setBusy(false); }
   }
 

@@ -119,8 +119,8 @@ test('settings register a masked key, and reviewed voice edits persist', async (
   let configured = false;
   await page.route('**/api/settings', async route => {
     const { key, check } = route.request().postDataJSON();
-    if (key === 'sk-invalid-example') {
-      await route.fulfill({ status: 502, json: { error: 'OpenAI가 API 키를 인증하지 못했습니다.' } });
+    if (check) {
+      await route.fulfill({ status: 502, json: { error: 'OpenAI가 지금 요청을 받지 못하고 있습니다. 잠시 후 다시 시도해 주세요.' } });
       return;
     }
     if (key !== undefined) configured = Boolean(key);
@@ -149,14 +149,13 @@ test('settings register a masked key, and reviewed voice edits persist', async (
   const keyInput = page.getByLabel('OpenAI API 키');
   await expect(page.getByText('API 키 미등록', { exact: true })).toBeVisible();
   await expect(keyInput).toHaveAttribute('type', 'password');
-  await keyInput.fill('sk-invalid-example');
-  await page.getByRole('button', { name: '키 등록' }).click();
-  await expect(page.getByText('OpenAI가 API 키를 인증하지 못했습니다.')).toBeVisible();
-  await expect(page.getByText('API 키 미등록', { exact: true })).toBeVisible();
   await keyInput.fill('sk-test-only-example');
   await page.getByRole('button', { name: '키 등록' }).click();
   await expect(page.getByText('이번 실행에 등록한 키가 있습니다.')).toBeVisible();
-  await expect(page.getByText('연결 정상', { exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '외부 AI 사용' })).toBeChecked();
+  await page.getByRole('button', { name: '연결 확인', exact: true }).click();
+  await expect(page.getByText('연결 확인 실패', { exact: true })).toBeVisible();
+  await expect(page.getByText('API 키 등록됨', { exact: true })).toBeVisible();
   await expect(keyInput).toBeEmpty();
   await page.getByRole('checkbox', { name: '외부 AI 사용' }).check();
   await page.getByRole('button', { name: '설정 닫기' }).click();

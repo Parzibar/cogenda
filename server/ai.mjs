@@ -25,9 +25,11 @@ async function callModel(key, system, input) {
   if (!response.ok) {
     const code = (await response.json().catch(() => null))?.error?.code;
     const reason = response.status === 401 ? 'OpenAI가 API 키를 인증하지 못했습니다. 새 키를 등록해 주세요.'
-      : response.status === 402 || code === 'insufficient_quota' ? 'OpenAI API 크레딧 또는 결제 설정을 확인해 주세요.'
+      : response.status === 402 || ['insufficient_quota', 'credit_balance_exhausted'].includes(code) ? 'OpenAI API 크레딧 또는 결제 설정을 확인해 주세요.'
+      : ['organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'api_key_spend_limit_exceeded'].includes(code) ? 'OpenAI 프로젝트 또는 조직의 사용 예산에 도달했습니다.'
+      : code === 'organization_usage_limit_exceeded' ? 'OpenAI 조직의 월간 API 사용 한도에 도달했습니다.'
       : response.status === 403 || response.status === 404 ? 'OpenAI 프로젝트에서 설정된 모델을 사용할 권한을 확인해 주세요.'
-      : response.status === 429 ? 'OpenAI 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.'
+      : response.status === 429 ? 'OpenAI가 지금 요청을 받지 못하고 있습니다. 잠시 후 다시 시도해 주세요.'
       : 'OpenAI가 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
     throw Object.assign(new Error(reason), { status: 502 });
   }
@@ -79,12 +81,11 @@ const server = createServer(async (request, response) => {
     if (request.url === '/api/settings') {
       if ('key' in input) {
         if (typeof input.key !== 'string' || (input.key && !/^sk-[\w-]{10,509}$/.test(input.key))) throw Object.assign(new Error('OpenAI API 키 형식을 확인해 주세요.'), { status: 400 });
-        if (input.key) await callModel(input.key, 'Return only a JSON object with ok set to true.', {});
         sessionKeys[scope] = input.key;
       }
       const current = sessionKeys[scope] || (isLocal ? process.env.OPENAI_API_KEY : '');
       if (input.check === true) await callModel(current, 'Return only a JSON object with ok set to true.', {});
-      response.end(JSON.stringify({ configured: Boolean(current), session: Boolean(sessionKeys[scope]), verified: Boolean(input.key || input.check === true) })); return;
+      response.end(JSON.stringify({ configured: Boolean(current), session: Boolean(sessionKeys[scope]), verified: input.check === true })); return;
     }
     if (request.url === '/api/windows-apps') {
       response.end(JSON.stringify((await windowsApps()).map(({ id, name }) => ({ id, name })))); return;

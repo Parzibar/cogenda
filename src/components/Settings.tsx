@@ -30,7 +30,8 @@ export function Settings({ enabled, onEnabled, onClose, onStatus }: { enabled: b
       onStatus(result.configured ? 'registered' : 'missing');
       setConnection(result.verified ? 'ok' : undefined);
       setKey('');
-      setMessage(value === '' ? '등록한 API 키를 지웠습니다.' : value ? 'OpenAI 연결을 확인하고 키를 등록했습니다.' : 'OpenAI 연결이 정상입니다.');
+      if (value) onEnabled(true);
+      setMessage(value === '' ? '등록한 API 키를 지웠습니다.' : value ? '키를 저장하고 외부 AI를 켰습니다. 바로 일정 명령을 실행할 수 있습니다.' : 'OpenAI 연결이 정상입니다.');
     } catch (error) { setConnection('failed'); setMessage(error instanceof Error ? error.message : 'OpenAI 연결을 확인하지 못했습니다.'); }
     finally { setBusy(false); }
   }
@@ -48,7 +49,7 @@ export function Settings({ enabled, onEnabled, onClose, onStatus }: { enabled: b
       {status?.configured && <span>{status.session ? '이번 실행에 등록한 키가 있습니다.' : '서버 환경변수의 키를 사용합니다.'}</span>}
       {connection && <span>{connection === 'ok' ? '연결 정상' : '연결 확인 실패'}</span>}
     </p>
-    <p>키 등록과 연결 확인은 OpenAI에 짧은 테스트 요청을 한 번 보냅니다.</p>
+    <p>키 등록은 OpenAI 요청 없이 저장합니다. 실제 접속 상태는 일정 명령을 실행하거나 연결 확인을 눌러 확인할 수 있습니다.</p>
     {message && <p role="status">{message}</p>}
     <footer className="modal-actions">
       {status?.session && <button type="button" className="secondary-button" disabled={busy} onClick={() => void saveKey('')}>등록 키 지우기</button>}
