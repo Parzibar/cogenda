@@ -1,6 +1,28 @@
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
 
+test('sample schedules, recommendations and downloadable files are added once', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-12T03:00:00Z'));
+  await page.route('**/api/**', route => route.fulfill({ json: { configured: false } }));
+  await page.goto('/');
+  const addSamples = async () => {
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    await page.getByRole('button', { name: '샘플 일정·파일 추가' }).click();
+  };
+  await addSamples();
+  await expect(page.locator('.event-chip').filter({ hasText: '[샘플]' })).toHaveCount(3);
+  await page.locator('.event-chip').filter({ hasText: '[샘플] 팀 회의' }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('.attached-items').getByRole('button', { name: '회의 안건.txt' }).click();
+  expect((await downloadPromise).suggestedFilename()).toBe('회의 안건.txt');
+  await page.locator('.event-chip').filter({ hasText: '[샘플] 스터디' }).click();
+  await expect(page.locator('.recommend-list')).toContainText('스터디 노트.md');
+  await page.reload();
+  await addSamples();
+  await expect(page.getByText('샘플 데이터가 이미 있습니다.')).toBeVisible();
+  await expect(page.locator('.event-chip').filter({ hasText: '[샘플]' })).toHaveCount(3);
+});
+
 test('creates, prepares, reloads and deletes a local event', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

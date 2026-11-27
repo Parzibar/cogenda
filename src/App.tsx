@@ -3,6 +3,7 @@ import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, File, FileText,
 import { EventEditor } from './features/calendar/EventEditor';
 import { AgendaDay } from './features/calendar/AgendaDay';
 import { Settings } from './components/Settings';
+import { addDemoData } from './demoData';
 import { localRequest } from './localService';
 import { ResourceEditor, ResourceIcon, ResourceRow, resourceMeta } from './features/resources/ResourceEditor';
 import { db, newId, refreshRecommendations, validateEvent } from './db';
@@ -42,6 +43,24 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [listening, setListening] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  async function loadDemo() {
+    try {
+      const now = new Date();
+      const { eventCount, fileCount } = await addDemoData(now);
+      await load();
+      setSection('calendar');
+      setView('month');
+      setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
+      setSelectedDate(dateKey(now));
+      setSelectedId('');
+      setSettingsOpen(false);
+      setMessage(eventCount || fileCount ? `샘플 일정 ${eventCount}개와 파일 ${fileCount}개를 추가했습니다.` : '샘플 데이터가 이미 있습니다.');
+    } catch {
+      setSettingsOpen(false);
+      setMessage('샘플을 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.');
+    }
+  }
   const [keyStatus, setKeyStatus] = useState<'registered' | 'missing' | 'offline'>();
   const [aiEnabled, setAiEnabled] = useState(() => { try { return localStorage.getItem('moa.ai') === 'on'; } catch { return false; } });
   const recommendationJobs = useRef(new Map<string, symbol>());
@@ -320,7 +339,7 @@ export default function App() {
     <nav className="mobile-nav" aria-label="하단 메뉴"><button className={section === 'calendar' ? 'active' : ''} onClick={() => setSection('calendar')}><CalendarDays size={19} /><span>캘린더</span></button><button className={section === 'resources' ? 'active' : ''} onClick={() => setSection('resources')}><Folder size={19} /><span>자료실</span></button><button onClick={() => openNew()}><Plus size={20} /><span>일정 추가</span></button></nav>
     <button className="floating-add" aria-label="일정 추가" onClick={() => openNew()}><Plus size={24} /></button>
 
-    {settingsOpen && <Settings onStatus={setKeyStatus} enabled={aiEnabled} onClose={() => setSettingsOpen(false)} onEnabled={enabled => { setAiEnabled(enabled); try { localStorage.setItem('moa.ai', enabled ? 'on' : 'off'); } catch { setMessage('브라우저가 AI 사용 설정 저장을 허용하지 않습니다.'); } recommendationJobs.current.clear(); }} />}
+    {settingsOpen && <Settings onDemo={loadDemo} onStatus={setKeyStatus} enabled={aiEnabled} onClose={() => setSettingsOpen(false)} onEnabled={enabled => { setAiEnabled(enabled); try { localStorage.setItem('moa.ai', enabled ? 'on' : 'off'); } catch { setMessage('브라우저가 AI 사용 설정 저장을 허용하지 않습니다.'); } recommendationJobs.current.clear(); }} />}
     {eventDraft && <EventEditor key={eventDraft.id} event={eventDraft} resources={resources} onClose={() => setEventDraft(null)} onSave={saveEvent} />}
     {resourceOpen && <ResourceEditor resource={editingResource} type={resourceType} onType={setResourceType} onClose={closeResource} onSave={storeResource} />}
     {message && <div className="toast" role="status"><span>{message}</span>{undoEvent && message.startsWith('일정을 삭제') && <button onClick={async () => { const event = undoEvent; setUndoEvent(null); setMessage(''); await db.events.put(event); await refreshFor(event); await load(); }}>실행 취소</button>}<button className="toast-close" aria-label="알림 닫기" onClick={() => setMessage('')}><X size={15} /></button></div>}

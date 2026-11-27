@@ -5,11 +5,12 @@ import { localRequest } from '../localService';
 
 type KeyStatus = { configured: boolean; session: boolean; verified?: boolean };
 
-export function Settings({ enabled, onEnabled, onClose, onStatus }: { enabled: boolean; onEnabled: (value: boolean) => void; onClose: () => void; onStatus: (value: 'registered' | 'missing' | 'offline') => void }) {
+export function Settings({ enabled, onEnabled, onClose, onStatus, onDemo }: { enabled: boolean; onEnabled: (value: boolean) => void; onClose: () => void; onStatus: (value: 'registered' | 'missing' | 'offline') => void; onDemo: () => Promise<void> }) {
   const [key, setKey] = useState('');
   const [status, setStatus] = useState<KeyStatus>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [addingDemo, setAddingDemo] = useState(false);
   const [connection, setConnection] = useState<'ok' | 'failed'>();
   useEffect(() => {
     let active = true;
@@ -56,5 +57,12 @@ export function Settings({ enabled, onEnabled, onClose, onStatus }: { enabled: b
       {status?.configured && <button type="button" className="secondary-button" disabled={busy} onClick={() => void saveKey()}>연결 확인</button>}
       <button type="submit" className="primary-button" disabled={busy || !key.trim()}>키 등록</button>
     </footer>
+    <section className="key-status" aria-label="테스트 데이터">
+      <p>테스트용 일정과 파일을 이 브라우저에 추가합니다.</p>
+      <button type="button" className="secondary-button" disabled={addingDemo} onClick={async () => {
+        setAddingDemo(true);
+        try { await onDemo(); } finally { setAddingDemo(false); }
+      }}>샘플 일정·파일 추가</button>
+    </section>
   </form></Modal>;
 }
